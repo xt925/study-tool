@@ -55,7 +55,7 @@ function openWord(hit: WordHit) {
           <button
             v-for="hit in results"
             :key="`${hit.unitId}:${hit.word.id}`"
-            class="flex items-center gap-3 rounded-xl bg-white px-4 py-2.5 text-left shadow-sm transition active:scale-95"
+            class="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm transition active:scale-95"
             @click="openWord(hit)"
           >
             <span class="shrink-0 text-base font-bold text-slate-800">{{ hit.word.word }}</span>

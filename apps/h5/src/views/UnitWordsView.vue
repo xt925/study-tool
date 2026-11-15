@@ -56,7 +56,7 @@ function openWord(index: number) {
         <button
           v-for="(w, i) in unit.words"
           :key="w.id"
-          class="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-left shadow-sm transition active:scale-95"
+          class="flex items-center gap-2 rounded-2xl bg-white px-3 py-2.5 text-left shadow-sm transition active:scale-95"
           @click="openWord(i)"
         >
           <span

@@ -1,14 +1,8 @@
 @import 'tailwindcss';
 
-/* 根字号缩放：Tailwind 的间距/字号都是 rem，手机端整体缩小一档 */
+/* 根字号统一 16px：Tailwind 的间距/字号都基于 rem，保证正文可读性和 44px 触控区 */
 html {
-  font-size: 14px;
-}
-
-@media (min-width: 768px) {
-  html {
-    font-size: 16px;
-  }
+  font-size: 16px;
 }
 
 html,
