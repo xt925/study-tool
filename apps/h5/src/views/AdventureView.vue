@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 
 import PageHeader from '@/components/PageHeader.vue'
 import type { Chapter, ChapterNode } from '@study/core'
-import { grades } from '@study/core'
+import { grades, todaySuggestion } from '@study/core'
 import { useProgressStore } from '@/stores/progress'
 
 const router = useRouter()
@@ -25,6 +25,8 @@ const chapters = computed(() =>
     : [],
 )
 const currentUnitId = computed(() => progress.currentChapter?.unit.id ?? '')
+const week = computed(() => progress.weekRhythm)
+const suggestion = computed(() => todaySuggestion(week.value))
 
 function selectGrade(gradeId: string) {
   activeGradeId.value = gradeId
@@ -90,6 +92,53 @@ function openNode(chapter: Chapter, node: ChapterNode) {
         <p v-else class="mt-3 rounded-2xl bg-white/15 p-3 text-sm font-bold">
           🎉 所有章节都已完成，去复习里守住成果吧
         </p>
+      </section>
+
+      <!-- 本周节奏：五个小目标，按本周累计进度判断，不要求每天打卡 -->
+      <section class="mt-3 rounded-3xl bg-white p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-extrabold text-slate-800">📅 本周节奏</span>
+          <span class="text-xs font-semibold text-sky-600">
+            完成 {{ week.doneCount }}/{{ week.total }}
+          </span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ suggestion }}</p>
+        <div class="mt-3 flex flex-col gap-2">
+          <div
+            v-for="task in week.tasks"
+            :key="task.id"
+            class="flex items-center gap-2.5 rounded-2xl px-3 py-2"
+            :class="
+              task.done
+                ? 'bg-emerald-50'
+                : task.id === week.todayTask
+                  ? 'bg-sky-50 ring-1 ring-sky-200'
+                  : 'bg-slate-50'
+            "
+          >
+            <span class="text-base">{{ task.done ? '✅' : task.emoji }}</span>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-700">
+                {{ task.title }}
+                <span
+                  v-if="task.id === week.todayTask && !task.done"
+                  class="ml-1 text-[10px] font-bold text-sky-500"
+                  >今天</span
+                >
+              </p>
+              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-white">
+                <div
+                  class="h-full rounded-full transition-all"
+                  :class="task.done ? 'bg-emerald-400' : 'bg-sky-400'"
+                  :style="{
+                    width: `${Math.min(100, Math.round((task.progress / task.goal) * 100))}%`,
+                  }"
+                ></div>
+              </div>
+            </div>
+            <span class="shrink-0 text-[11px] text-slate-400">{{ task.detail }}</span>
+          </div>
+        </div>
       </section>
     </div>
 

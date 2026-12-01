@@ -7,7 +7,17 @@ import OptionButton from '@/components/OptionButton.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProgressDots from '@/components/ProgressDots.vue'
 import RewardOverlay from '@/components/RewardOverlay.vue'
-import { findUnit, getAllWords, getWordById, meaningOf, shuffle, type Word } from '@study/core'
+import {
+  buildCompanionLine,
+  diffSnapshot,
+  findUnit,
+  getAllWords,
+  getWordById,
+  meaningOf,
+  shuffle,
+  takeSnapshot,
+  type Word,
+} from '@study/core'
 import { useProgressStore } from '@/stores/progress'
 import { speak } from '@/utils/audio'
 
@@ -37,11 +47,16 @@ const queue = ref<Word[]>(
 )
 const totalDue = ref(candidates.length)
 
+// 复习开始前的基线：结束后用差量生成伙伴反馈
+const baseline = takeSnapshot(progress)
+
 const index = ref(0)
 const answered = ref(false)
 const wasCorrect = ref(false)
 const picked = ref('')
 const correctCount = ref(0)
+const wrongIds = ref<string[]>([])
+const companionLine = ref('')
 const finished = ref(false)
 
 const current = computed(() => queue.value[index.value])
@@ -64,7 +79,11 @@ function choose(option: string) {
   answered.value = true
   wasCorrect.value = option === meaningOf(current.value)
   progress.markReviewed(current.value.id, wasCorrect.value) // 对 +5⭐ / 错回到最初
-  if (wasCorrect.value) correctCount.value += 1
+  if (wasCorrect.value) {
+    correctCount.value += 1
+  } else {
+    wrongIds.value.push(current.value.id)
+  }
 }
 
 function next() {
@@ -74,6 +93,19 @@ function next() {
     wasCorrect.value = false
     picked.value = ''
   } else {
+    // 复习结束：用本次差量生成伙伴反馈，首页气泡也会展示
+    const weak = wrongIds.value[0] ? getWordById(wrongIds.value[0])?.word : undefined
+    const line = buildCompanionLine(
+      diffSnapshot(baseline, takeSnapshot(progress), {
+        reviewedCorrect: correctCount.value,
+        reviewedWrong: wrongIds.value.length,
+        weakWord: weak,
+      }),
+    )
+    if (line) {
+      companionLine.value = line
+      progress.saveCompanionMessage(line)
+    }
     finished.value = true
   }
 }
@@ -170,7 +202,10 @@ function next() {
     <RewardOverlay
       :show="finished"
       title="复习完成！"
-      :message="`本次复习 ${queue.length} 个单词，记得 ${correctCount} 个。忘掉的会在稍后再次出现。`"
+      :message="
+        companionLine ||
+        `本次复习 ${queue.length} 个单词，记得 ${correctCount} 个。忘掉的会在稍后再次出现。`
+      "
       button-text="返回首页"
       @close="router.push('/')"
     />

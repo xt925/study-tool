@@ -63,6 +63,13 @@ function normalizeProgress(raw: unknown): ProgressState {
       !Array.isArray(p.listenResults)
         ? p.listenResults
         : {},
+    companion:
+      p.companion &&
+      typeof p.companion === 'object' &&
+      !Array.isArray(p.companion) &&
+      typeof (p.companion as { text?: unknown }).text === 'string'
+        ? p.companion
+        : null,
     dailyWords: p.dailyWords ?? {},
     reviewStates:
       p.reviewStates &&

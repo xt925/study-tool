@@ -36,6 +36,7 @@ function baseState(overrides: Partial<ProgressState> = {}): ProgressState {
     maxStreak: 0,
     lastActiveDate: '',
     achievements: {},
+    companion: null,
     ...overrides,
   } as ProgressState
 }
@@ -260,6 +261,28 @@ describe('听力挑战', () => {
     const merged = mergeProgress(a, b)
     expect(merged.listenResults.u1.correct).toBe(4)
     expect(merged.listenResults.u2.correct).toBe(5)
+  })
+})
+
+describe('伙伴反馈', () => {
+  it('保存后当日可读，跨天自动失效', () => {
+    const { store } = createStore()
+    expect(store.todayCompanion).toBeNull()
+
+    store.saveCompanionMessage('今天又找回了 3 个单词！')
+    expect(store.todayCompanion).toBe('今天又找回了 3 个单词！')
+    expect(store.companion?.date).toBe(dayKey())
+  })
+
+  it('合并时保留日期更新的一句', () => {
+    const a = baseState({
+      companion: { text: '旧的一句', date: '2026-11-30' },
+    })
+    const b = baseState({
+      companion: { text: '新的一句', date: '2026-12-01' },
+    })
+    expect(mergeProgress(a, b).companion?.text).toBe('新的一句')
+    expect(mergeProgress(b, a).companion?.text).toBe('新的一句')
   })
 })
 

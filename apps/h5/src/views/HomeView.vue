@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { OUTFITS, petSpeech } from '@study/core'
+import { OUTFITS, petSpeech, todaySuggestion } from '@study/core'
 import PetAvatar from '@/components/PetAvatar.vue'
 import ProgressDots from '@/components/ProgressDots.vue'
 import { levelFromStars, levelProgress, useProgressStore } from '@/stores/progress'
@@ -25,12 +25,15 @@ const starsToNextLevel = computed(() => {
 
 const pet = computed(() => progress.pet)
 const chapter = computed(() => progress.currentChapter)
+const weeklySuggestion = computed(() => todaySuggestion(progress.weekRhythm))
 const petTitle = computed(() =>
   pet.value ? `${pet.value.name} · Lv.${pet.value.level}` : '领养一只学习伙伴',
 )
-const petSubtitle = computed(() =>
-  pet.value ? petSpeech(pet.value) : '学习赚星星，喂养你的专属小宠物',
-)
+const petSubtitle = computed(() => {
+  // 今天学完之后优先展示伙伴对这次学习的回应，没学就回到宠物自身状态
+  if (progress.todayCompanion) return progress.todayCompanion
+  return pet.value ? petSpeech(pet.value) : '学习赚星星，喂养你的专属小宠物'
+})
 const outfitEmojis = computed(() =>
   Object.values(progress.equippedOutfits)
     .map((id) => OUTFITS.find((item) => item.id === id)?.emoji ?? '')
@@ -154,6 +157,9 @@ const shortcuts = computed(() => [
           :class="node.done ? 'bg-sky-400' : 'bg-slate-100'"
         ></span>
       </div>
+      <p class="mt-1.5 truncate text-[11px] font-medium text-sky-600">
+        {{ weeklySuggestion }}
+      </p>
     </button>
 
     <!-- 今日主任务：当天状态 + 唯一起点 -->
@@ -269,7 +275,7 @@ const shortcuts = computed(() => [
           {{ petTitle }}
           <span v-if="outfitEmojis" class="ml-0.5">{{ outfitEmojis }}</span>
         </p>
-        <p class="mt-0.5 truncate text-xs text-slate-500">{{ petSubtitle }}</p>
+        <p class="mt-0.5 line-clamp-2 text-xs leading-4 text-slate-500">{{ petSubtitle }}</p>
         <div v-if="pet" class="mt-2 flex items-center gap-3">
           <div class="flex flex-1 items-center gap-1">
             <span class="text-xs">🍗</span>

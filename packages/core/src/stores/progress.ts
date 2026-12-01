@@ -42,6 +42,8 @@ import {
   normalizeListenResults,
   type ListenResult,
 } from '../utils/chapters'
+import { normalizeCompanion, type CompanionMessage } from '../utils/companion'
+import { buildWeekRhythm, type WeekRhythm } from '../utils/weekly'
 
 const STORAGE_KEY = 'english-h5-progress'
 
@@ -106,6 +108,8 @@ interface ProgressState {
   lastActiveDate: string
   /** 已解锁的成就：成就 id -> 解锁时间（ISO 字符串） */
   achievements: Record<string, string>
+  /** 最近一次学习后的伙伴寄语，首页气泡展示 */
+  companion: CompanionMessage | null
 }
 
 export interface SpeechScoreRecord {
@@ -493,6 +497,7 @@ function loadState(): ProgressState {
     maxStreak: 0,
     lastActiveDate: '',
     achievements: {},
+    companion: null,
   }
   const adapter = getStorage()
   try {
@@ -556,6 +561,7 @@ function loadState(): ProgressState {
           ? parsed.lastActiveDate!
           : (derived?.lastActiveDate ?? ''),
         achievements: normalizeAchievements(parsed.achievements),
+        companion: normalizeCompanion(parsed.companion),
       }),
     )
   } catch {
@@ -693,6 +699,11 @@ export function mergeProgress(
     maxStreak,
     lastActiveDate,
     achievements,
+    // 寄语只展示当天那一句：日期更新的胜出，同一天保留本地（a）的
+    companion:
+      (b.companion?.date ?? '') > (a.companion?.date ?? '')
+        ? b.companion
+        : (a.companion ?? b.companion),
   }
 }
 
@@ -759,6 +770,13 @@ export const useProgressStore = defineStore('progress', {
     chapters: (state) => buildChapters(state),
     /** 当前应该继续的章节（首页入口展示） */
     currentChapter: (state) => currentChapterOf(state),
+    /** 今天学习后伙伴说的那句话，不是当天则为 null */
+    todayCompanion: (state) =>
+      state.companion && state.companion.date === todayKey()
+        ? state.companion.text
+        : null,
+    /** 本周节奏：五个小目标的累计进度，全部由已有数据推导 */
+    weekRhythm: (state): WeekRhythm => buildWeekRhythm(state),
   },
   actions: {
     persist() {
@@ -911,6 +929,12 @@ export const useProgressStore = defineStore('progress', {
         total,
         at: new Date().toISOString(),
       }
+      this.persist()
+    },
+    /** 记录学习后的伙伴寄语：首页宠物气泡展示，跨天自动失效 */
+    saveCompanionMessage(text: string) {
+      if (!text.trim()) return
+      this.companion = { text: text.trim(), date: todayKey() }
       this.persist()
     },
     completeUnit(unitId: string) {
