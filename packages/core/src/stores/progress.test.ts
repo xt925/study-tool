@@ -28,6 +28,7 @@ function baseState(overrides: Partial<ProgressState> = {}): ProgressState {
     speechScores: [],
     dailyWords: {},
     reviewStates: {},
+    reviewStats: { correct: 0, wrong: 0, delayedCorrect: 0, delayedWrong: 0 },
     wrongWords: {},
     wrongClearedAt: {},
     favorites: {},
@@ -261,6 +262,50 @@ describe('听力挑战', () => {
     const merged = mergeProgress(a, b)
     expect(merged.listenResults.u1.correct).toBe(4)
     expect(merged.listenResults.u2.correct).toBe(5)
+  })
+})
+
+describe('复习效果统计', () => {
+  it('当天复习不算延迟复习', () => {
+    const { store } = createStore()
+    store.markWordLearned('w1')
+    store.markReviewed('w1', true)
+    expect(store.reviewStats.correct).toBe(1)
+    expect(store.reviewStats.delayedCorrect).toBe(0)
+  })
+
+  it('隔了 4 天再复习答对计入延迟复习正确率', () => {
+    const { store } = createStore(
+      baseState({
+        learnedWords: ['w1'],
+        reviewStates: {
+          w1: {
+            wordId: 'w1',
+            stage: 1,
+            dueAt: new Date().toISOString(),
+            lastReviewedAt: new Date(Date.now() - 4 * DAY_MS).toISOString(),
+          },
+        },
+      }),
+    )
+    store.markReviewed('w1', true)
+    expect(store.reviewStats.delayedCorrect).toBe(1)
+    expect(store.reviewStats.delayedWrong).toBe(0)
+  })
+
+  it('合并时各项取大值，不会互相抵消', () => {
+    const a = baseState({
+      reviewStats: { correct: 10, wrong: 2, delayedCorrect: 3, delayedWrong: 1 },
+    })
+    const b = baseState({
+      reviewStats: { correct: 8, wrong: 5, delayedCorrect: 4, delayedWrong: 0 },
+    })
+    expect(mergeProgress(a, b).reviewStats).toEqual({
+      correct: 10,
+      wrong: 5,
+      delayedCorrect: 4,
+      delayedWrong: 1,
+    })
   })
 })
 

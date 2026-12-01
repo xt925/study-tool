@@ -77,6 +77,12 @@ function normalizeProgress(raw: unknown): ProgressState {
       !Array.isArray(p.reviewStates)
         ? p.reviewStates
         : {},
+    reviewStats:
+      p.reviewStats &&
+      typeof p.reviewStats === 'object' &&
+      !Array.isArray(p.reviewStats)
+        ? p.reviewStats
+        : { correct: 0, wrong: 0, delayedCorrect: 0, delayedWrong: 0 },
     wrongWords:
       p.wrongWords &&
       typeof p.wrongWords === 'object' &&

@@ -35,6 +35,10 @@ export interface WeeklyReport {
   speechCount: number
   /** 7 天中达到每日目标的天数（未设目标时为 0） */
   goalMetDays: number
+  /** 延迟复习正确率（%），没有样本时为 null */
+  delayedReviewAccuracy?: number | null
+  /** 已学词的掌握转化率（%），没有样本时为 null */
+  masteryRate?: number | null
 }
 
 export interface AdminSummaryItem {

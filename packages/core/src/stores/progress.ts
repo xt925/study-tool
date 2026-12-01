@@ -30,10 +30,13 @@ import {
 } from '../utils/pet'
 import {
   backlogReviewState,
+  emptyReviewStats,
   initialReviewState,
   isReviewDue,
   nextReviewState,
+  nextReviewStats,
   type ReviewState,
+  type ReviewStats,
 } from '../utils/review'
 import {
   buildChapters,
@@ -92,6 +95,8 @@ interface ProgressState {
   dailyWords: Record<string, number>
   /** 每个已学单词的复习状态，key 为 wordId */
   reviewStates: Record<string, ReviewState>
+  /** 复习效果累计统计：延迟复习正确率等指标用 */
+  reviewStats: ReviewStats
   /** 错题本：答错过的单词，key 为 wordId */
   wrongWords: Record<string, WrongWordRecord>
   /** 被清出错题本的单词 id -> 清除时间（ISO），同步合并时用来压掉服务器上的旧错题 */
@@ -431,6 +436,22 @@ function getStorage(): StorageAdapter {
   return storage
 }
 
+/** 从任意来源读到的复习统计里挑出合法数值 */
+function normalizeReviewStats(raw: unknown): ReviewStats {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return emptyReviewStats()
+  }
+  const value = raw as Partial<ReviewStats>
+  const pick = (n: unknown) =>
+    typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+  return {
+    correct: pick(value.correct),
+    wrong: pick(value.wrong),
+    delayedCorrect: pick(value.delayedCorrect),
+    delayedWrong: pick(value.delayedWrong),
+  }
+}
+
 /** 从任意来源（localStorage / 服务器）读到的数据里挑出合法的复习记录 */
 function normalizeReviewStates(raw: unknown): Record<string, ReviewState> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
@@ -489,6 +510,7 @@ function loadState(): ProgressState {
     listenResults: {},
     dailyWords: {},
     reviewStates: {},
+    reviewStats: emptyReviewStats(),
     wrongWords: {},
     wrongClearedAt: {},
     favorites: {},
@@ -542,6 +564,7 @@ function loadState(): ProgressState {
         listenResults: normalizeListenResults(parsed.listenResults),
         dailyWords,
         reviewStates: normalizeReviewStates(parsed.reviewStates),
+        reviewStats: normalizeReviewStats(parsed.reviewStats),
         wrongWords: dropClearedWrongWords(
           normalizeWrongWords(parsed.wrongWords),
           wrongClearedAt,
@@ -691,6 +714,18 @@ export function mergeProgress(
     listenResults,
     dailyWords,
     reviewStates,
+    reviewStats: {
+      correct: Math.max(a.reviewStats?.correct ?? 0, b.reviewStats?.correct ?? 0),
+      wrong: Math.max(a.reviewStats?.wrong ?? 0, b.reviewStats?.wrong ?? 0),
+      delayedCorrect: Math.max(
+        a.reviewStats?.delayedCorrect ?? 0,
+        b.reviewStats?.delayedCorrect ?? 0,
+      ),
+      delayedWrong: Math.max(
+        a.reviewStats?.delayedWrong ?? 0,
+        b.reviewStats?.delayedWrong ?? 0,
+      ),
+    },
     wrongWords: trimWrongWords(dropClearedWrongWords(wrongWords, wrongClearedAt)),
     wrongClearedAt,
     favorites: dropRemovedFavorites(favorites, favoriteRemovedAt),
@@ -849,11 +884,14 @@ export const useProgressStore = defineStore('progress', {
     },
     /** 提交一次复习结果：答对 +5⭐ 并拉长下次间隔，答错回到最初 */
     markReviewed(wordId: string, correct: boolean) {
-      this.reviewStates[wordId] = nextReviewState(
-        this.reviewStates[wordId],
-        wordId,
-        correct,
-      )
+      const now = Date.now()
+      const prev = this.reviewStates[wordId]
+      // 距上次接触的天数（新词首次复习时就是「学完到现在」的间隔）
+      const intervalDays = prev
+        ? (now - new Date(prev.lastReviewedAt).getTime()) / (24 * 60 * 60 * 1000)
+        : 0
+      this.reviewStates[wordId] = nextReviewState(prev, wordId, correct, now)
+      this.reviewStats = nextReviewStats(this.reviewStats, correct, intervalDays)
       if (correct) this.stars += 5
       this.touchStreak()
       this.persist()

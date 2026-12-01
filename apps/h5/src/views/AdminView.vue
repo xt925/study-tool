@@ -240,7 +240,7 @@ async function save(username: string) {
                 </div>
               </div>
 
-              <div class="mt-3 grid grid-cols-4 gap-2 text-center">
+              <div class="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div class="rounded-xl bg-white py-2">
                   <p class="text-base font-bold text-slate-700">
                     {{ u.week.totalWords }}
@@ -264,6 +264,27 @@ async function save(username: string) {
                     {{ u.week.speechCount }}
                   </p>
                   <p class="text-[10px] text-slate-400">跟读次数</p>
+                </div>
+                <div class="rounded-xl bg-white py-2">
+                  <p class="text-base font-bold text-amber-500">
+                    {{
+                      u.week.delayedReviewAccuracy === null ||
+                      u.week.delayedReviewAccuracy === undefined
+                        ? '—'
+                        : u.week.delayedReviewAccuracy + '%'
+                    }}
+                  </p>
+                  <p class="text-[10px] text-slate-400">延迟复习正确率</p>
+                </div>
+                <div class="rounded-xl bg-white py-2">
+                  <p class="text-base font-bold text-rose-500">
+                    {{
+                      u.week.masteryRate === null || u.week.masteryRate === undefined
+                        ? '—'
+                        : u.week.masteryRate + '%'
+                    }}
+                  </p>
+                  <p class="text-[10px] text-slate-400">掌握转化率</p>
                 </div>
               </div>
 

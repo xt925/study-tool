@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  DELAYED_REVIEW_DAYS,
   REVIEW_BACKLOG_PER_DAY,
   REVIEW_INTERVALS_DAYS,
   backlogReviewState,
+  emptyReviewStats,
   initialReviewState,
   isReviewDue,
   nextReviewState,
+  nextReviewStats,
 } from './review'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -82,5 +85,31 @@ describe('isReviewDue', () => {
     expect(isReviewDue(state, AT + DAY_MS - 1)).toBe(false)
     expect(isReviewDue(state, AT + DAY_MS)).toBe(true)
     expect(isReviewDue(state, AT + DAY_MS + 1)).toBe(true)
+  })
+})
+
+describe('nextReviewStats', () => {
+  it('间隔不足 3 天不算延迟复习', () => {
+    const stats = nextReviewStats(emptyReviewStats(), true, DELAYED_REVIEW_DAYS - 1)
+    expect(stats.correct).toBe(1)
+    expect(stats.delayedCorrect).toBe(0)
+  })
+
+  it('间隔达到 3 天后答对计入延迟复习正确', () => {
+    const stats = nextReviewStats(emptyReviewStats(), true, DELAYED_REVIEW_DAYS)
+    expect(stats.delayedCorrect).toBe(1)
+    expect(stats.delayedWrong).toBe(0)
+  })
+
+  it('延迟后答错计入延迟复习错误，累计不重置', () => {
+    let stats = nextReviewStats(undefined, true, 5)
+    stats = nextReviewStats(stats, false, 4)
+    stats = nextReviewStats(stats, true, 1)
+    expect(stats).toEqual({
+      correct: 2,
+      wrong: 1,
+      delayedCorrect: 1,
+      delayedWrong: 1,
+    })
   })
 })
