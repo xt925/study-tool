@@ -29,6 +29,32 @@ const currentUnitId = computed(() => progress.currentChapter?.unit.id ?? '')
 const week = computed(() => progress.weekRhythm)
 const suggestion = computed(() => todaySuggestion(week.value))
 
+/** 所选分册里的下一个未完成章节；跟随分册切换 */
+const selectedNext = computed(
+  () => chapters.value.find((chapter) => !chapter.completed) ?? null,
+)
+/** 全局下一站（可能在其他分册） */
+const globalNext = computed(() => progress.currentChapter)
+const globalNextElsewhere = computed(
+  () =>
+    !!globalNext.value &&
+    globalNext.value.grade.id !== activeGradeId.value,
+)
+
+/** 跳到全局下一站所在分册并展开该章 */
+function jumpToGlobalNext() {
+  const next = globalNext.value
+  if (!next) return
+  activeGradeId.value = next.grade.id
+  expandedUnitId.value = next.unit.id
+  // 展开后把它滚进视野，否则用户还得自己往下找
+  void nextTick(() => {
+    chapterList.value
+      ?.querySelector<HTMLElement>(`[data-unit="${next.unit.id}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
 function selectGrade(gradeId: string) {
   activeGradeId.value = gradeId
   expandedUnitId.value = ''
@@ -36,6 +62,7 @@ function selectGrade(gradeId: string) {
 
 // 分册一排放不下 6 个，右侧用渐隐提示还能滑；切换时把当前分册滚到中间
 const gradeRow = ref<HTMLElement | null>(null)
+const chapterList = ref<HTMLElement | null>(null)
 const canScrollRight = ref(false)
 
 function updateScrollHint() {
@@ -113,21 +140,33 @@ function openNode(chapter: Chapter, node: ChapterNode) {
           复习到「掌握」的单词会点亮一枚印记，每个单词只能产出一次。
           听力挑战与综合挑战需要印记足够才能通过。
         </p>
-        <div v-if="progress.currentChapter" class="mt-3 rounded-2xl bg-white/15 p-3">
-          <p class="text-[11px] text-white/75">下一站</p>
+        <!-- 下一站跟随所选分册；全局进度在别的分册时给一条可点的提示 -->
+        <div v-if="selectedNext" class="mt-3 rounded-2xl bg-white/15 p-3">
+          <p class="text-[11px] text-white/75">下一站 · {{ grade.name }}</p>
           <p class="truncate text-sm font-bold">
-            {{ progress.currentChapter.unit.title
-            }}{{ progress.currentChapter.unit.name ? ' · ' + progress.currentChapter.unit.name : '' }}
+            {{ selectedNext.unit.title
+            }}{{ selectedNext.unit.name ? ' · ' + selectedNext.unit.name : '' }}
             <span class="font-normal text-white/75">
-              · 已学 {{ progress.currentChapter.learned }}/{{
-                progress.currentChapter.total
-              }}
+              · 已学 {{ selectedNext.learned }}/{{ selectedNext.total }}
             </span>
           </p>
         </div>
         <p v-else class="mt-3 rounded-2xl bg-white/15 p-3 text-sm font-bold">
-          🎉 所有章节都已完成，去复习里守住成果吧
+          🎉 {{ grade.name }}已全部点亮，去看看别的分册吧
         </p>
+
+        <button
+          v-if="globalNextElsewhere && globalNext"
+          class="mt-2 flex w-full items-center justify-between rounded-2xl bg-white/10 px-3 py-2 text-left transition active:scale-[0.99]"
+          @click="jumpToGlobalNext"
+        >
+          <span class="min-w-0 truncate text-[11px] text-white/80">
+            全局进度在 {{ globalNext.grade.name }} ·
+            {{ globalNext.unit.title }}，已完成
+            {{ globalNext.doneCount }}/4
+          </span>
+          <span class="shrink-0 text-[11px] font-bold text-white">去看看 ›</span>
+        </button>
       </section>
 
       <!-- 本周节奏：五个小目标，按本周累计进度判断，不要求每天打卡 -->
@@ -206,10 +245,11 @@ function openNode(chapter: Chapter, node: ChapterNode) {
       ></div>
     </div>
 
-    <div class="mt-4 flex flex-col gap-3 px-5">
+    <div ref="chapterList" class="mt-4 flex flex-col gap-3 px-5">
       <div
         v-for="chapter in chapters"
         :key="chapter.unit.id"
+        :data-unit="chapter.unit.id"
         class="overflow-hidden rounded-3xl bg-white shadow-sm"
         :class="{ 'ring-2 ring-sky-300': chapter.unit.id === currentUnitId }"
       >
