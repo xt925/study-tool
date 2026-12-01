@@ -44,6 +44,17 @@ export const router = createRouter({
       component: AdventureView,
       meta: { title: '🗺 冒险地图' },
     },
+    // 难度校准工具：只在开发环境注册，线上构建不会出现
+    ...(import.meta.env.DEV
+      ? [
+          {
+            path: '/calibrate',
+            name: 'calibrate',
+            component: () => import('@/views/CalibrateView.vue'),
+            meta: { title: '🔧 难度体检' },
+          },
+        ]
+      : []),
     {
       path: '/grades/:gradeId',
       name: 'units',

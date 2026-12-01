@@ -9,6 +9,7 @@ import { useProgressStore } from '@/stores/progress'
 
 const router = useRouter()
 const progress = useProgressStore()
+const isDev = import.meta.env.DEV
 
 // 默认落在「当前应该继续的章节」所在分册，并展开这一章
 const activeGradeId = ref(
@@ -292,6 +293,16 @@ function openNode(chapter: Chapter, node: ChapterNode) {
           🎉 章节已点亮，这一章贡献了 {{ chapter.mastered }} 枚知识印记
         </p>
       </div>
+    </div>
+
+    <!-- 仅开发环境：试玩时看每章距离点亮还差多少，用来校准阈值 -->
+    <div v-if="isDev" class="mt-6 text-center">
+      <button
+        class="text-xs text-slate-400 underline transition active:opacity-60"
+        @click="router.push('/calibrate')"
+      >
+        🔧 难度体检（开发）
+      </button>
     </div>
   </div>
 </template>
