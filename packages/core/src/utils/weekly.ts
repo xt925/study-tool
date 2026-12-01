@@ -7,6 +7,7 @@
  */
 
 import type { ListenResult } from './chapters'
+import { CHAPTER_RULES } from './chapters'
 import { MASTERED_STAGE } from './achievements'
 import type { ReviewState } from './review'
 
@@ -26,8 +27,8 @@ export const WEEKLY_GOALS = {
   mastered: 5,
 } as const
 
-/** 听力挑战通过的正确率门槛，与章节地图一致 */
-const LISTEN_PASS_RATE = 0.8
+/** 听力挑战通过的正确率门槛：与章节地图共用一套参数 */
+const LISTEN_PASS_RATE = CHAPTER_RULES.listenPassRate
 
 export type WeeklyTaskId = 'newWords' | 'review' | 'listen' | 'wrong' | 'mastered'
 

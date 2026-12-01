@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import PageHeader from '@/components/PageHeader.vue'
@@ -32,6 +32,41 @@ function selectGrade(gradeId: string) {
   activeGradeId.value = gradeId
   expandedUnitId.value = ''
 }
+
+// 分册一排放不下 6 个，右侧用渐隐提示还能滑；切换时把当前分册滚到中间
+const gradeRow = ref<HTMLElement | null>(null)
+const canScrollRight = ref(false)
+
+function updateScrollHint() {
+  const el = gradeRow.value
+  if (!el) return
+  canScrollRight.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+}
+
+/**
+ * 只滚动标签行本身，不用 scrollIntoView：后者会连带把整个页面纵向滚走。
+ */
+function scrollActiveGradeIntoView() {
+  const el = gradeRow.value
+  const target = el?.querySelector<HTMLElement>('[data-active="true"]')
+  if (!el || !target) return
+  const offset =
+    target.getBoundingClientRect().left -
+    el.getBoundingClientRect().left -
+    (el.clientWidth - target.clientWidth) / 2
+  el.scrollTo({ left: el.scrollLeft + offset, behavior: 'smooth' })
+}
+
+onMounted(() => {
+  scrollActiveGradeIntoView()
+  updateScrollHint()
+})
+watch(activeGradeId, () =>
+  nextTick(() => {
+    scrollActiveGradeIntoView()
+    updateScrollHint()
+  }),
+)
 
 function toggle(unitId: string) {
   expandedUnitId.value = expandedUnitId.value === unitId ? '' : unitId
@@ -142,21 +177,32 @@ function openNode(chapter: Chapter, node: ChapterNode) {
       </section>
     </div>
 
-    <!-- 分册切换 -->
-    <div class="mt-4 flex gap-2 overflow-x-auto px-5 pb-1">
-      <button
-        v-for="g in grades"
-        :key="g.id"
-        class="shrink-0 rounded-full px-3 py-1.5 text-sm font-bold transition active:scale-95"
-        :class="
-          g.id === activeGradeId
-            ? 'bg-sky-500 text-white shadow-sm'
-            : 'bg-white text-slate-500 shadow-sm'
-        "
-        @click="selectGrade(g.id)"
+    <!-- 分册切换：右侧渐隐提示可以横向滑动 -->
+    <div class="relative mt-4">
+      <div
+        ref="gradeRow"
+        class="flex gap-2 overflow-x-auto px-5 pb-1"
+        @scroll="updateScrollHint"
       >
-        {{ g.emoji }} {{ g.name }}
-      </button>
+        <button
+          v-for="g in grades"
+          :key="g.id"
+          :data-active="g.id === activeGradeId"
+          class="shrink-0 rounded-full px-3 py-1.5 text-sm font-bold transition active:scale-95"
+          :class="
+            g.id === activeGradeId
+              ? 'bg-sky-500 text-white shadow-sm'
+              : 'bg-white text-slate-500 shadow-sm'
+          "
+          @click="selectGrade(g.id)"
+        >
+          {{ g.emoji }} {{ g.name }}
+        </button>
+      </div>
+      <div
+        v-if="canScrollRight"
+        class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-slate-50 to-transparent"
+      ></div>
     </div>
 
     <div class="mt-4 flex flex-col gap-3 px-5">

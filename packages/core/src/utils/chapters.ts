@@ -10,14 +10,26 @@ import { grades, type Grade, type Unit } from '../data/words'
 import { MASTERED_STAGE } from './achievements'
 import { isReviewDue, type ReviewState } from './review'
 
-/** 复习节点：单元内至少这么多比例的单词「复习答对过」才算过关 */
-const REVIEW_SHARE = 0.6
+/**
+ * 章节难度参数：所有阈值集中在这里，调难度只改这一处。
+ *
+ * 首版先按「孩子两三周能点亮前几章」来定：
+ * - 复习占比 0.5：单元词过半复习答对即可，不要求全对
+ * - 掌握占比 0.5：综合挑战只要求半数词达到掌握阶段（stage >= 3）
+ * - 听力 0.8：一轮 5 题需答对 4 题，留 1 题容错
+ * 真实试玩后如果觉得太慢，优先降 masteryShare；太快则提高 reviewShare。
+ */
+export const CHAPTER_RULES = {
+  reviewShare: 0.5,
+  masteryShare: 0.5,
+  listenPassRate: 0.8,
+} as const
 
-/** 综合挑战节点：单元内至少这么多比例的单词达到掌握阶段 */
-const MASTERY_SHARE = 0.6
+const REVIEW_SHARE = CHAPTER_RULES.reviewShare
 
-/** 听力节点：一轮听力挑战的正确率门槛 */
-const LISTEN_PASS_RATE = 0.8
+const MASTERY_SHARE = CHAPTER_RULES.masteryShare
+
+const LISTEN_PASS_RATE = CHAPTER_RULES.listenPassRate
 
 /** 听力挑战的最好成绩，按单元记录（一轮 5 题，只存最好的一轮） */
 export interface ListenResult {
