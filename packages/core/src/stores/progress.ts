@@ -30,11 +30,23 @@ import {
 } from '../utils/pet'
 import {
   backlogReviewState,
+  emptyReviewStats,
   initialReviewState,
   isReviewDue,
   nextReviewState,
+  nextReviewStats,
   type ReviewState,
+  type ReviewStats,
 } from '../utils/review'
+import {
+  buildChapters,
+  currentChapterOf,
+  knowledgeMarksOf,
+  normalizeListenResults,
+  type ListenResult,
+} from '../utils/chapters'
+import { normalizeCompanion, type CompanionMessage } from '../utils/companion'
+import { buildWeekRhythm, type WeekRhythm } from '../utils/weekly'
 
 const STORAGE_KEY = 'english-h5-progress'
 
@@ -77,10 +89,14 @@ interface ProgressState {
   learnedWords: string[]
   completedUnits: string[]
   speechScores: SpeechScoreRecord[]
+  /** 每个单元的听力挑战最好成绩，key 为 unitId；章节地图的听力节点用 */
+  listenResults: Record<string, ListenResult>
   /** 按 "YYYY-MM-DD" 记录每日已学单词数 */
   dailyWords: Record<string, number>
   /** 每个已学单词的复习状态，key 为 wordId */
   reviewStates: Record<string, ReviewState>
+  /** 复习效果累计统计：延迟复习正确率等指标用 */
+  reviewStats: ReviewStats
   /** 错题本：答错过的单词，key 为 wordId */
   wrongWords: Record<string, WrongWordRecord>
   /** 被清出错题本的单词 id -> 清除时间（ISO），同步合并时用来压掉服务器上的旧错题 */
@@ -97,6 +113,8 @@ interface ProgressState {
   lastActiveDate: string
   /** 已解锁的成就：成就 id -> 解锁时间（ISO 字符串） */
   achievements: Record<string, string>
+  /** 最近一次学习后的伙伴寄语，首页气泡展示 */
+  companion: CompanionMessage | null
 }
 
 export interface SpeechScoreRecord {
@@ -418,6 +436,22 @@ function getStorage(): StorageAdapter {
   return storage
 }
 
+/** 从任意来源读到的复习统计里挑出合法数值 */
+function normalizeReviewStats(raw: unknown): ReviewStats {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return emptyReviewStats()
+  }
+  const value = raw as Partial<ReviewStats>
+  const pick = (n: unknown) =>
+    typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+  return {
+    correct: pick(value.correct),
+    wrong: pick(value.wrong),
+    delayedCorrect: pick(value.delayedCorrect),
+    delayedWrong: pick(value.delayedWrong),
+  }
+}
+
 /** 从任意来源（localStorage / 服务器）读到的数据里挑出合法的复习记录 */
 function normalizeReviewStates(raw: unknown): Record<string, ReviewState> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
@@ -473,8 +507,10 @@ function loadState(): ProgressState {
     learnedWords: [],
     completedUnits: [],
     speechScores: [],
+    listenResults: {},
     dailyWords: {},
     reviewStates: {},
+    reviewStats: emptyReviewStats(),
     wrongWords: {},
     wrongClearedAt: {},
     favorites: {},
@@ -483,6 +519,7 @@ function loadState(): ProgressState {
     maxStreak: 0,
     lastActiveDate: '',
     achievements: {},
+    companion: null,
   }
   const adapter = getStorage()
   try {
@@ -524,8 +561,10 @@ function loadState(): ProgressState {
         speechScores: Array.isArray(parsed.speechScores)
           ? trimSpeechScores(parsed.speechScores)
           : [],
+        listenResults: normalizeListenResults(parsed.listenResults),
         dailyWords,
         reviewStates: normalizeReviewStates(parsed.reviewStates),
+        reviewStats: normalizeReviewStats(parsed.reviewStats),
         wrongWords: dropClearedWrongWords(
           normalizeWrongWords(parsed.wrongWords),
           wrongClearedAt,
@@ -545,6 +584,7 @@ function loadState(): ProgressState {
           ? parsed.lastActiveDate!
           : (derived?.lastActiveDate ?? ''),
         achievements: normalizeAchievements(parsed.achievements),
+        companion: normalizeCompanion(parsed.companion),
       }),
     )
   } catch {
@@ -564,6 +604,20 @@ export function mergeProgress(
   const speechScores = new Map<string, SpeechScoreRecord>()
   for (const record of [...a.speechScores, ...b.speechScores]) {
     speechScores.set(record.id, record)
+  }
+  // 听力成绩按单元取「答对更多」的一轮，同分取更新的记录
+  const listenResults: Record<string, ListenResult> = {
+    ...(a.listenResults ?? {}),
+  }
+  for (const [unitId, next] of Object.entries(b.listenResults ?? {})) {
+    const current = listenResults[unitId]
+    if (
+      !current ||
+      next.correct > current.correct ||
+      (next.correct === current.correct && next.at > current.at)
+    ) {
+      listenResults[unitId] = next
+    }
   }
   // 复习记录按 wordId 取「最近复习过」的一条：多设备各自复习时，进度新的一方胜出
   const reviewStates: Record<string, ReviewState> = { ...a.reviewStates }
@@ -657,8 +711,21 @@ export function mergeProgress(
     learnedWords: [...new Set([...a.learnedWords, ...b.learnedWords])],
     completedUnits: [...new Set([...a.completedUnits, ...b.completedUnits])],
     speechScores: trimSpeechScores([...speechScores.values()]),
+    listenResults,
     dailyWords,
     reviewStates,
+    reviewStats: {
+      correct: Math.max(a.reviewStats?.correct ?? 0, b.reviewStats?.correct ?? 0),
+      wrong: Math.max(a.reviewStats?.wrong ?? 0, b.reviewStats?.wrong ?? 0),
+      delayedCorrect: Math.max(
+        a.reviewStats?.delayedCorrect ?? 0,
+        b.reviewStats?.delayedCorrect ?? 0,
+      ),
+      delayedWrong: Math.max(
+        a.reviewStats?.delayedWrong ?? 0,
+        b.reviewStats?.delayedWrong ?? 0,
+      ),
+    },
     wrongWords: trimWrongWords(dropClearedWrongWords(wrongWords, wrongClearedAt)),
     wrongClearedAt,
     favorites: dropRemovedFavorites(favorites, favoriteRemovedAt),
@@ -667,6 +734,11 @@ export function mergeProgress(
     maxStreak,
     lastActiveDate,
     achievements,
+    // 寄语只展示当天那一句：日期更新的胜出，同一天保留本地（a）的
+    companion:
+      (b.companion?.date ?? '') > (a.companion?.date ?? '')
+        ? b.companion
+        : (a.companion ?? b.companion),
   }
 }
 
@@ -727,6 +799,19 @@ export const useProgressStore = defineStore('progress', {
     checkedInToday: (state) => state.lastActiveDate === todayKey(),
     /** 判断成就用的当前指标，成就页展示进度也用 */
     achievementContext: (state): AchievementContext => contextOf(state),
+    /** 知识印记总数：复习到掌握阶段的单词数，每个词最多产出一枚 */
+    knowledgeMarks: (state) => knowledgeMarksOf(state),
+    /** 章节地图：按教材顺序的全部单元及其实时进度 */
+    chapters: (state) => buildChapters(state),
+    /** 当前应该继续的章节（首页入口展示） */
+    currentChapter: (state) => currentChapterOf(state),
+    /** 今天学习后伙伴说的那句话，不是当天则为 null */
+    todayCompanion: (state) =>
+      state.companion && state.companion.date === todayKey()
+        ? state.companion.text
+        : null,
+    /** 本周节奏：五个小目标的累计进度，全部由已有数据推导 */
+    weekRhythm: (state): WeekRhythm => buildWeekRhythm(state),
   },
   actions: {
     persist() {
@@ -799,11 +884,14 @@ export const useProgressStore = defineStore('progress', {
     },
     /** 提交一次复习结果：答对 +5⭐ 并拉长下次间隔，答错回到最初 */
     markReviewed(wordId: string, correct: boolean) {
-      this.reviewStates[wordId] = nextReviewState(
-        this.reviewStates[wordId],
-        wordId,
-        correct,
-      )
+      const now = Date.now()
+      const prev = this.reviewStates[wordId]
+      // 距上次接触的天数（新词首次复习时就是「学完到现在」的间隔）
+      const intervalDays = prev
+        ? (now - new Date(prev.lastReviewedAt).getTime()) / (24 * 60 * 60 * 1000)
+        : 0
+      this.reviewStates[wordId] = nextReviewState(prev, wordId, correct, now)
+      this.reviewStats = nextReviewStats(this.reviewStats, correct, intervalDays)
       if (correct) this.stars += 5
       this.touchStreak()
       this.persist()
@@ -868,6 +956,24 @@ export const useProgressStore = defineStore('progress', {
     answerCorrect() {
       // 答对题目 +10⭐
       this.addStars(10)
+    },
+    /** 记录一轮听力挑战的成绩：只保留该单元最好的一轮，不叠加 */
+    recordListenResult(unitId: string, correct: number, total: number) {
+      if (total <= 0 || correct <= 0) return
+      const prev = this.listenResults[unitId]
+      if (prev && prev.correct >= correct) return
+      this.listenResults[unitId] = {
+        correct,
+        total,
+        at: new Date().toISOString(),
+      }
+      this.persist()
+    },
+    /** 记录学习后的伙伴寄语：首页宠物气泡展示，跨天自动失效 */
+    saveCompanionMessage(text: string) {
+      if (!text.trim()) return
+      this.companion = { text: text.trim(), date: todayKey() }
+      this.persist()
     },
     completeUnit(unitId: string) {
       // 完成单元 +30⭐（重复完成不重复加星，只标记）

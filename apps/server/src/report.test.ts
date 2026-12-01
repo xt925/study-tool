@@ -71,5 +71,56 @@ describe('buildWeekReport', () => {
     expect(report.activeDays).toBe(0)
     expect(report.days.every((d) => d.words === 0)).toBe(true)
     expect(report.goalMetDays).toBe(0)
+    expect(report.delayedReviewAccuracy).toBeNull()
+    expect(report.masteryRate).toBeNull()
+  })
+
+  it('延迟复习正确率只统计延迟样本', () => {
+    const report = buildWeekReport(
+      {
+        dailyWords: {},
+        reviewStates: {},
+        speechScores: [],
+        reviewStats: { correct: 20, wrong: 3, delayedCorrect: 6, delayedWrong: 2 },
+      },
+      0,
+      TODAY,
+      NOW,
+    )
+    expect(report.delayedReviewAccuracy).toBe(75)
+  })
+
+  it('延迟复习没有样本时返回 null', () => {
+    const report = buildWeekReport(
+      {
+        dailyWords: {},
+        reviewStates: {},
+        speechScores: [],
+        reviewStats: { correct: 5, wrong: 0, delayedCorrect: 0, delayedWrong: 0 },
+      },
+      0,
+      TODAY,
+      NOW,
+    )
+    expect(report.delayedReviewAccuracy).toBeNull()
+  })
+
+  it('掌握转化率按已学词中达到掌握阶段的比例计算', () => {
+    const report = buildWeekReport(
+      {
+        dailyWords: {},
+        reviewStates: {
+          w1: { lastReviewedAt: new Date(NOW).toISOString(), stage: 3 },
+          w2: { lastReviewedAt: new Date(NOW).toISOString(), stage: 2 },
+          w3: { lastReviewedAt: new Date(NOW).toISOString(), stage: 5 },
+        },
+        speechScores: [],
+        learnedWords: ['w1', 'w2', 'w3', 'w4'],
+      },
+      0,
+      TODAY,
+      NOW,
+    )
+    expect(report.masteryRate).toBe(50)
   })
 })

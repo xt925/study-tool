@@ -28,6 +28,7 @@ function baseState(overrides: Partial<ProgressState> = {}): ProgressState {
     speechScores: [],
     dailyWords: {},
     reviewStates: {},
+    reviewStats: { correct: 0, wrong: 0, delayedCorrect: 0, delayedWrong: 0 },
     wrongWords: {},
     wrongClearedAt: {},
     favorites: {},
@@ -36,6 +37,7 @@ function baseState(overrides: Partial<ProgressState> = {}): ProgressState {
     maxStreak: 0,
     lastActiveDate: '',
     achievements: {},
+    companion: null,
     ...overrides,
   } as ProgressState
 }
@@ -229,6 +231,103 @@ describe('收藏', () => {
     const merged = mergeProgress(server, store.exportProgress())
     expect(merged.favorites.w1).toBeUndefined()
     expect(merged.favorites.w2).toBeTruthy()
+  })
+})
+
+describe('听力挑战', () => {
+  it('同一单元只保留答对更多的一轮', () => {
+    const { store } = createStore()
+    store.recordListenResult('u1', 3, 5)
+    expect(store.listenResults.u1.correct).toBe(3)
+
+    store.recordListenResult('u1', 2, 5)
+    expect(store.listenResults.u1.correct).toBe(3)
+
+    store.recordListenResult('u1', 5, 5)
+    expect(store.listenResults.u1.correct).toBe(5)
+  })
+
+  it('同步合并时按单元取最好成绩', () => {
+    const a = baseState({
+      listenResults: {
+        u1: { correct: 3, total: 5, at: '2026-10-01T00:00:00.000Z' },
+      },
+    })
+    const b = baseState({
+      listenResults: {
+        u1: { correct: 4, total: 5, at: '2026-10-02T00:00:00.000Z' },
+        u2: { correct: 5, total: 5, at: '2026-10-02T00:00:00.000Z' },
+      },
+    })
+    const merged = mergeProgress(a, b)
+    expect(merged.listenResults.u1.correct).toBe(4)
+    expect(merged.listenResults.u2.correct).toBe(5)
+  })
+})
+
+describe('复习效果统计', () => {
+  it('当天复习不算延迟复习', () => {
+    const { store } = createStore()
+    store.markWordLearned('w1')
+    store.markReviewed('w1', true)
+    expect(store.reviewStats.correct).toBe(1)
+    expect(store.reviewStats.delayedCorrect).toBe(0)
+  })
+
+  it('隔了 4 天再复习答对计入延迟复习正确率', () => {
+    const { store } = createStore(
+      baseState({
+        learnedWords: ['w1'],
+        reviewStates: {
+          w1: {
+            wordId: 'w1',
+            stage: 1,
+            dueAt: new Date().toISOString(),
+            lastReviewedAt: new Date(Date.now() - 4 * DAY_MS).toISOString(),
+          },
+        },
+      }),
+    )
+    store.markReviewed('w1', true)
+    expect(store.reviewStats.delayedCorrect).toBe(1)
+    expect(store.reviewStats.delayedWrong).toBe(0)
+  })
+
+  it('合并时各项取大值，不会互相抵消', () => {
+    const a = baseState({
+      reviewStats: { correct: 10, wrong: 2, delayedCorrect: 3, delayedWrong: 1 },
+    })
+    const b = baseState({
+      reviewStats: { correct: 8, wrong: 5, delayedCorrect: 4, delayedWrong: 0 },
+    })
+    expect(mergeProgress(a, b).reviewStats).toEqual({
+      correct: 10,
+      wrong: 5,
+      delayedCorrect: 4,
+      delayedWrong: 1,
+    })
+  })
+})
+
+describe('伙伴反馈', () => {
+  it('保存后当日可读，跨天自动失效', () => {
+    const { store } = createStore()
+    expect(store.todayCompanion).toBeNull()
+
+    store.saveCompanionMessage('今天又找回了 3 个单词！')
+    expect(store.todayCompanion).toBe('今天又找回了 3 个单词！')
+    expect(store.companion?.date).toBe(dayKey())
+  })
+
+  it('合并时保留日期更新的一句', () => {
+    const a = baseState({
+      companion: { text: '旧的一句', date: '2026-11-30' },
+    })
+    const b = baseState({
+      companion: { text: '新的一句', date: '2026-12-01' },
+    })
+    expect(mergeProgress(a, b).companion?.text).toBe('新的一句')
+    expect(mergeProgress(b, a).companion?.text).toBe('新的一句')
   })
 })
 

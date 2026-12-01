@@ -75,3 +75,41 @@ export function nextReviewState(
 export function isReviewDue(state: ReviewState, at = Date.now()): boolean {
   return new Date(state.dueAt).getTime() <= at
 }
+
+/**
+ * 复习效果的累计统计，只增不减（同步合并时逐项取大值）。
+ * 用来回答「隔了几天再复习还能不能答对」，也就是学习是否真的留下效果。
+ */
+export interface ReviewStats {
+  /** 累计复习答对次数 */
+  correct: number
+  /** 累计复习答错次数 */
+  wrong: number
+  /** 距上次复习 ≥ DELAYED_REVIEW_DAYS 天后仍答对的次数 */
+  delayedCorrect: number
+  /** 距上次复习 ≥ DELAYED_REVIEW_DAYS 天后答错的次数 */
+  delayedWrong: number
+}
+
+/** 超过这个间隔才复习，才算「延迟复习」 */
+export const DELAYED_REVIEW_DAYS = 3
+
+export function emptyReviewStats(): ReviewStats {
+  return { correct: 0, wrong: 0, delayedCorrect: 0, delayedWrong: 0 }
+}
+
+/** 记录一次复习结果；intervalDays 为距上次接触（学习或复习）过了多少天 */
+export function nextReviewStats(
+  prev: ReviewStats | undefined,
+  correct: boolean,
+  intervalDays: number,
+): ReviewStats {
+  const base = prev ?? emptyReviewStats()
+  const delayed = intervalDays >= DELAYED_REVIEW_DAYS
+  return {
+    correct: base.correct + (correct ? 1 : 0),
+    wrong: base.wrong + (correct ? 0 : 1),
+    delayedCorrect: base.delayedCorrect + (correct && delayed ? 1 : 0),
+    delayedWrong: base.delayedWrong + (!correct && delayed ? 1 : 0),
+  }
+}

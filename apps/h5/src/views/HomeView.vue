@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { OUTFITS, petSpeech } from '@study/core'
+import { OUTFITS, petSpeech, todaySuggestion } from '@study/core'
 import PetAvatar from '@/components/PetAvatar.vue'
 import ProgressDots from '@/components/ProgressDots.vue'
 import { levelFromStars, levelProgress, useProgressStore } from '@/stores/progress'
@@ -24,12 +24,16 @@ const starsToNextLevel = computed(() => {
 })
 
 const pet = computed(() => progress.pet)
+const chapter = computed(() => progress.currentChapter)
+const weeklySuggestion = computed(() => todaySuggestion(progress.weekRhythm))
 const petTitle = computed(() =>
   pet.value ? `${pet.value.name} · Lv.${pet.value.level}` : '领养一只学习伙伴',
 )
-const petSubtitle = computed(() =>
-  pet.value ? petSpeech(pet.value) : '学习赚星星，喂养你的专属小宠物',
-)
+const petSubtitle = computed(() => {
+  // 今天学完之后优先展示伙伴对这次学习的回应，没学就回到宠物自身状态
+  if (progress.todayCompanion) return progress.todayCompanion
+  return pet.value ? petSpeech(pet.value) : '学习赚星星，喂养你的专属小宠物'
+})
 const outfitEmojis = computed(() =>
   Object.values(progress.equippedOutfits)
     .map((id) => OUTFITS.find((item) => item.id === id)?.emoji ?? '')
@@ -125,6 +129,38 @@ const shortcuts = computed(() => [
         👤
       </button>
     </header>
+
+    <!-- 冒险地图：把教材单元做成可推进的章节，下一步始终可见 -->
+    <button
+      class="mt-4 w-full rounded-3xl border border-sky-100 bg-white p-4 text-left shadow-sm transition active:scale-[0.99]"
+      @click="router.push('/adventure')"
+    >
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-extrabold text-slate-800">🗺 冒险地图</span>
+        <span class="text-xs font-semibold text-sky-600"
+          >🧠 {{ progress.knowledgeMarks }} 枚印记 ›</span
+        >
+      </div>
+      <p v-if="chapter" class="mt-1 truncate text-xs text-slate-500">
+        当前：{{ chapter.unit.title
+        }}{{ chapter.unit.name ? ' · ' + chapter.unit.name : '' }} · 已完成
+        {{ chapter.doneCount }}/4
+      </p>
+      <p v-else class="mt-1 text-xs text-slate-500">
+        🎉 全部章节已点亮，去复习里守住成果
+      </p>
+      <div v-if="chapter" class="mt-2 flex gap-1.5">
+        <span
+          v-for="node in chapter.nodes"
+          :key="node.id"
+          class="h-1.5 flex-1 rounded-full"
+          :class="node.done ? 'bg-sky-400' : 'bg-slate-100'"
+        ></span>
+      </div>
+      <p class="mt-1.5 truncate text-[11px] font-medium text-sky-600">
+        {{ weeklySuggestion }}
+      </p>
+    </button>
 
     <!-- 今日主任务：当天状态 + 唯一起点 -->
     <section
@@ -239,7 +275,7 @@ const shortcuts = computed(() => [
           {{ petTitle }}
           <span v-if="outfitEmojis" class="ml-0.5">{{ outfitEmojis }}</span>
         </p>
-        <p class="mt-0.5 truncate text-xs text-slate-500">{{ petSubtitle }}</p>
+        <p class="mt-0.5 line-clamp-2 text-xs leading-4 text-slate-500">{{ petSubtitle }}</p>
         <div v-if="pet" class="mt-2 flex items-center gap-3">
           <div class="flex flex-1 items-center gap-1">
             <span class="text-xs">🍗</span>

@@ -57,6 +57,19 @@ function normalizeProgress(raw: unknown): ProgressState {
     learnedWords: Array.isArray(p.learnedWords) ? p.learnedWords : [],
     completedUnits: Array.isArray(p.completedUnits) ? p.completedUnits : [],
     speechScores: Array.isArray(p.speechScores) ? p.speechScores : [],
+    listenResults:
+      p.listenResults &&
+      typeof p.listenResults === 'object' &&
+      !Array.isArray(p.listenResults)
+        ? p.listenResults
+        : {},
+    companion:
+      p.companion &&
+      typeof p.companion === 'object' &&
+      !Array.isArray(p.companion) &&
+      typeof (p.companion as { text?: unknown }).text === 'string'
+        ? p.companion
+        : null,
     dailyWords: p.dailyWords ?? {},
     reviewStates:
       p.reviewStates &&
@@ -64,6 +77,12 @@ function normalizeProgress(raw: unknown): ProgressState {
       !Array.isArray(p.reviewStates)
         ? p.reviewStates
         : {},
+    reviewStats:
+      p.reviewStats &&
+      typeof p.reviewStats === 'object' &&
+      !Array.isArray(p.reviewStats)
+        ? p.reviewStats
+        : { correct: 0, wrong: 0, delayedCorrect: 0, delayedWrong: 0 },
     wrongWords:
       p.wrongWords &&
       typeof p.wrongWords === 'object' &&

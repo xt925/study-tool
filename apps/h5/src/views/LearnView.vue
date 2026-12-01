@@ -6,7 +6,13 @@ import AppButton from '@/components/AppButton.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProgressDots from '@/components/ProgressDots.vue'
 import RewardOverlay from '@/components/RewardOverlay.vue'
-import { MAX_FAVORITES, getUnit } from '@study/core'
+import {
+  MAX_FAVORITES,
+  buildCompanionLine,
+  diffSnapshot,
+  getUnit,
+  takeSnapshot,
+} from '@study/core'
 import { useProgressStore } from '@/stores/progress'
 import { speak, stopSpeak } from '@/utils/audio'
 import { ApiError, getSpeechQuota, syncNow, type SpeechQuota } from '@/utils/api'
@@ -36,6 +42,9 @@ const index = ref(
 )
 const current = computed(() => unit.value?.words[index.value])
 const showComplete = ref(false)
+const companionLine = ref('')
+// 进入单元时的基线，单元学完时用差量生成伙伴反馈
+const baseline = takeSnapshot(progress)
 
 const isFavorite = computed(() =>
   current.value ? progress.isFavoriteWord(current.value.id) : false,
@@ -80,6 +89,15 @@ const unitAverage = computed(() => {
   const scores = progress.speechScores.filter((item) => item.unitId === unit.value?.id)
   if (scores.length === 0) return null
   return Math.round(scores.reduce((sum, item) => sum + item.total, 0) / scores.length)
+})
+
+const completeMessage = computed(() => {
+  const name = unit.value?.name ?? unit.value?.title ?? ''
+  const scoreText =
+    unitAverage.value === null ? '本单元暂无跟读评分。' : `本单元跟读平均分：${unitAverage.value} 分。`
+  return companionLine.value
+    ? `${companionLine.value}你学完了 ${name} 的全部单词！${scoreText}`
+    : `你学完了 ${name} 的全部单词！${scoreText}`
 })
 
 function toSpeechScore(saved: (typeof progress.speechScores)[number]): SpeechScore {
@@ -293,6 +311,14 @@ function nextWord() {
   const words = unit.value.words
   if (words.every((w) => progress.isLearnedWord(w.id))) {
     progress.completeUnit(unit.value.id)
+    // 学完整个单元：用差量生成伙伴反馈，首页气泡也会展示
+    const line = buildCompanionLine(
+      diffSnapshot(baseline, takeSnapshot(progress)),
+    )
+    if (line) {
+      companionLine.value = line
+      progress.saveCompanionMessage(line)
+    }
     showComplete.value = true
     return
   }
@@ -458,7 +484,7 @@ onBeforeUnmount(() => {
     <RewardOverlay
       :show="showComplete"
       title="单元完成 +30⭐！"
-      :message="`你学完了 ${unit?.name ?? unit?.title ?? ''} 的全部单词！${unitAverage === null ? '本单元暂无跟读评分。' : `本单元跟读平均分：${unitAverage} 分。`}`"
+      :message="completeMessage"
       button-text="📝 开始练习"
       @close="router.push(`/quiz/${route.params.gradeId}/${route.params.unitId}`)"
     />
